@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>服务管家</title>
+<style>
+:root{
+  /* 设计令牌：深色主题的 bg/panel/text/accent 四层，改这几个变量就能整体换肤 */
+  --bg:#0D0E10;                    /* bg0 页面底 */
+  --panel:rgba(27,29,33,.92);      /* panel 卡片 */
+  --panel2:#24262C;                /* bg3 按钮底 */
+  --txt:#F2F3F5;                   /* t1 */
+  --dim:#9CA1AB;                   /* t2 */
+  --dim2:#6B7078;                  /* t3 */
+  --accent:#A876FF;                /* alt 紫 */
+  --accent2:#7C3AED;               /* 浅色主题用的深紫, 此处仅图标等备用 */
+  --on-accent:#150B22;             /* 紫底上的字 */
+  --ok:#34D399; --warn:#D9A13B; --bad:#E5645C;
+  --ov-soft:rgba(255,255,255,.07); --ov-mid:rgba(255,255,255,.12); --ov-strong:rgba(255,255,255,.18);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+input[type=checkbox]{accent-color:#A876FF}
+body{background:var(--bg);color:var(--txt);font:13px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--bg);border-bottom:1px solid var(--ov-soft);flex:0 0 auto}
+header h1{font-size:15px;font-weight:600}
+header .sub{color:var(--dim2);font-size:12px}
+.hbtn{margin-left:auto;display:flex;gap:8px;align-items:center}
+header select{background:var(--panel2);color:var(--txt);border:1px solid var(--ov-mid);border-radius:8px;padding:5px 8px;font-size:12px;font-family:inherit;max-width:190px;cursor:pointer}
+header select:hover{border-color:var(--ov-strong)}
+button{font-family:inherit;font-size:12px;color:var(--txt);background:var(--panel2);border:1px solid var(--ov-mid);border-radius:8px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:var(--ov-strong)}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:600}
+button.primary:hover{background:#b78cff;color:var(--on-accent)}
+button.danger:hover{border-color:rgba(229,100,92,.55);color:var(--bad)}
+button:disabled{opacity:.45;cursor:not-allowed}
+/* 语义操作色：启动=绿 / 停止=红 / 重启=紫（实底色块 + 同色描边，与复盘页 ghost.on 同构） */
+button.op-start{color:#34D399;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.10)}
+button.op-start:hover:not(:disabled){color:#0A0F0D;background:#34D399;border-color:transparent;font-weight:600}
+button.op-stop{color:#E5645C;border-color:rgba(229,100,92,.45);background:rgba(229,100,92,.10)}
+button.op-stop:hover:not(:disabled){color:#180A0A;background:#E5645C;border-color:transparent;font-weight:600}
+button.op-restart{color:#A876FF;border-color:rgba(168,118,255,.50);background:rgba(168,118,255,.12)}
+button.op-restart:hover:not(:disabled){color:#150B22;background:#A876FF;border-color:transparent;font-weight:600}
+button.op-log{color:#9CA1AB}
+button.op-log:hover{color:#F2F3F5;border-color:rgba(168,118,255,.45)}
+
+nav{display:flex;gap:20px;padding:0 20px;background:var(--bg);border-bottom:1px solid var(--ov-soft);flex:0 0 auto}
+nav .tab{padding:9px 2px;cursor:pointer;color:var(--dim);font-size:13px;border-bottom:2px solid transparent;margin-bottom:-1px}
+nav .tab:hover{color:var(--txt)}
+nav .tab.active{color:var(--txt);border-bottom-color:var(--accent);font-weight:600}
+
+main{flex:1;overflow:auto;padding:16px 20px}
+.tabpane{display:none}
+.tabpane.active{display:block}
+
+/* 服务卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--ov-soft);border-radius:12px;padding:14px 16px}
+.card:hover{border-color:rgba(168,118,255,.35)}
+.card .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;row-gap:6px}
+/* 卡片窄的时候（窗口小 / 名称长）只让名字省略，徽标和「开机自启」不许被挤成竖排 */
+.card .name{font-size:14px;font-weight:600;flex:1 1 120px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .top .badge,.card .top .tagc{flex:0 0 auto;white-space:nowrap}
+.card .top label.chk{flex:0 0 auto;white-space:nowrap}
+.badge{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid}
+.badge.running{color:var(--ok);border-color:rgba(52,211,153,.45)}
+.badge.running_ext{color:var(--accent);border-color:rgba(168,118,255,.55);background:rgba(168,118,255,.12)}
+.badge.stopped{color:var(--dim2);border-color:var(--ov-mid)}
+.card .desc{color:var(--dim);font-size:12px;margin:6px 0 10px}
+.meta{font-size:12px;color:var(--dim2);margin-bottom:10px}
+.meta b{color:var(--dim);font-weight:500}
+.ops{display:flex;gap:8px;align-items:center}
+.ops .grow{flex:1}
+label.chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dim2);cursor:pointer;user-select:none}
+/* watchdog 选择器（分段） */
+.wdrow{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.wdrow .wdlbl{font-size:12px;color:var(--dim2)}
+.seg{display:inline-flex;border:1px solid var(--ov-mid);border-radius:8px;overflow:hidden;background:var(--panel2)}
+.seg button{border:none;border-radius:0;background:transparent;padding:3px 10px;font-size:12px;color:var(--dim)}
+.seg button:hover{color:var(--txt)}
+.seg button + button{border-left:1px solid var(--ov-mid)}
+.seg button.on{background:var(--accent);color:var(--on-accent);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:2px}
+.dot.on{background:var(--accent);box-shadow:0 0 6px rgba(168,118,255,.8)}
+.dot.off{background:var(--dim2)}
+
+/* ---------- 自定义服务：工具栏 / 标记 / 表单 ---------- */
+.svcbar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.svcbar .sbtip{color:var(--dim2);font-size:12px;margin-left:auto}
+.tagc{font-size:10px;line-height:15px;padding:0 6px;border-radius:5px;color:var(--accent);
+  border:1px solid rgba(168,118,255,.4);background:rgba(168,118,255,.10)}
+.tagc.mon{color:var(--warn);border-color:rgba(217,161,59,.45);background:rgba(217,161,59,.10)}
+.modal{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
+  background:rgba(6,7,9,.62);padding:28px}
+.modal.on{display:flex}
+.mbox{width:min(720px,100%);max-height:calc(100vh - 56px);display:flex;flex-direction:column;
+  background:var(--panel2);border:1px solid rgba(168,118,255,.35);border-radius:14px;
+  box-shadow:0 22px 60px rgba(0,0,0,.6);overflow:hidden}
+.mhd{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--ov-soft)}
+.mhd b{font-size:14px}
+.mhd .mclose{margin-left:auto;padding:2px 9px}
+.mbd{padding:14px 18px;overflow:auto;display:flex;flex-direction:column;gap:11px}
+.mbd label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim2)}
+.mbd label > span{color:var(--dim)}
+.mbd input[type=text]{background:#1A1C21;color:var(--txt);border:1px solid var(--ov-mid);border-radius:8px;
+  padding:7px 10px;font-size:12.5px;font-family:inherit;outline:none}
+.mbd input[type=text]:focus{border-color:rgba(168,118,255,.65)}
+.mbd input[type=text]:disabled{opacity:.55;cursor:not-allowed}
+.mbd .row2{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.mbd label.chk{flex-direction:row;align-items:center;gap:7px;color:var(--dim);font-size:12.5px;
+  padding:8px 10px;border:1px dashed var(--ov-mid);border-radius:8px}
+.mbd .mhint{font-size:11.5px;color:var(--dim2);line-height:1.7;margin-top:-2px}
+.mbd .mhint code{color:var(--accent);font-family:"Cascadia Code",Consolas,monospace;font-size:11px}
+.mft{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--ov-soft);background:rgba(0,0,0,.18)}
+.mft .grow{flex:1}
+
+/* 日志 */
+.logwrap{background:#0A0B0D;border:1px solid var(--ov-soft);border-radius:12px;height:calc(100vh - 190px);display:flex;flex-direction:column}
+.logbar{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--ov-soft);flex:0 0 auto}
+.logbar select{background:var(--panel2);color:var(--txt);border:1px solid var(--ov-mid);border-radius:8px;padding:4px 8px;font-size:12px;font-family:inherit}
+.logbar .hint{color:var(--dim2);font-size:12px;margin-left:auto}
+#logview{flex:1;overflow:auto;padding:10px 14px;font:12px/1.55 "Cascadia Code","JetBrains Mono",Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#B9BEC7}
+
+/* 网页 */
+.webtabs{display:flex;gap:8px;margin-bottom:10px}
+.webtabs .wt{padding:5px 14px;border-radius:8px;background:var(--panel2);border:1px solid var(--ov-mid);cursor:pointer;font-size:12px;color:var(--dim)}
+.webtabs .wt.active{color:var(--on-accent);border-color:transparent;background:var(--accent);font-weight:600}
+/* 内嵌网页：外层 .webwrap 是固定尺寸+裁剪的框（列布局：可选生产横幅 + .webbox 承载 iframe），
+   .webbox 里的 iframe 按 1/SCALE 放大后再 scale 缩回来。
+   这样内嵌页拿到的是更大的逻辑视口（内容更容易放得下），而视觉上刚好铺满、不出滚动条。 */
+.webwrap{position:relative;display:none;flex-direction:column;height:calc(100vh - 168px);border:1px solid var(--ov-soft);border-radius:12px;background:#fff;overflow:hidden}
+.webwrap.active{display:flex}
+.webwrap.prod{border-color:rgba(217,59,59,.65)}
+.webbox{position:relative;flex:1;min-height:0;overflow:hidden}
+.webframe{position:absolute;left:0;top:0;border:0;background:#fff;transform-origin:0 0;display:block}
+/* ---------- 生产环境醒目标记（外链 prod 页专用） ---------- */
+/* 子标签：红底 + 「生产」徽标，一眼区别于本地服务 */
+.webtabs .wt .pbadge{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;
+  font-size:10px;line-height:16px;background:#d93b3b;color:#fff;font-weight:700;letter-spacing:.5px}
+.webtabs .wt.prod{color:#ffb9b9;border-color:rgba(255,80,80,.55);background:rgba(255,60,60,.10);font-weight:600}
+.webtabs .wt.prod.active{color:#fff;background:#d93b3b;border-color:transparent}
+.webtabs .wt.prod.active .pbadge{background:#fff;color:#d93b3b}
+/* 帧内顶部常驻红色警示横幅（本页 DOM，不受 iframe 缩放影响） */
+.prodbar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 14px;font-size:12px;
+  flex-wrap:wrap;row-gap:4px;
+  background:linear-gradient(90deg,#d93b3b,#a82626);color:#fff;font-weight:600;letter-spacing:.3px}
+.prodbar .pdot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#fff;animation:ppulse 1.2s infinite}
+@keyframes ppulse{0%,100%{opacity:1}50%{opacity:.2}}
+/* 原域名靠右、过长省略；右侧按钮组永远整组靠右 */
+.prodbar .purl{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-weight:400;opacity:.85;font-size:11px}
+.prodbar .pexit{flex:0 0 auto;margin-left:10px;padding:2px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.45);
+  background:rgba(255,255,255,.14);color:#fff;font-size:11px;font-family:inherit;cursor:pointer;white-space:nowrap}
+.prodbar .pexit:hover{background:rgba(255,255,255,.28)}
+/* 不可内嵌的外链页：落地卡（说明 + 独立窗口打开按钮） */
+.extland{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;padding:24px;text-align:center;background:
+  radial-gradient(560px 320px at 50% 34%,rgba(217,59,59,.13),transparent 70%),var(--bg)}
+.extland .exico{font-size:34px;line-height:1;color:#e05a5a}
+.extland .exttl{font-size:17px;font-weight:700;color:var(--txt);letter-spacing:.3px}
+.extland .extds{font-size:12.5px;line-height:1.9;color:var(--dim);max-width:640px}
+.extland .extds b{color:var(--txt)}
+.extland .extopen{margin-top:6px;padding:10px 26px;border-radius:10px;border:1px solid transparent;
+  background:#d93b3b;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+.extland .extopen:hover{background:#c22f2f}
+.extland .exturl{margin-top:4px;font-size:11.5px;color:var(--dim2)}
+.toast{position:fixed;right:22px;bottom:22px;background:var(--panel2);border:1px solid rgba(168,118,255,.55);color:var(--txt);border-radius:8px;padding:9px 16px;font-size:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:70}
+.toast.show{opacity:1}
+
+/* ---------- 壁纸模式：锁定遮罩 ---------- */
+/* 遮罩盖住整个视口（含 header 的按钮与 iframe），只有锁按钮浮在它上面 */
+.lockmask{position:fixed;inset:0;z-index:50;display:none;background:rgba(13,14,16,.38)}
+.lockmask.on{display:block}
+/* 提示条放【顶部】：面板铺满桌面时底部会被任务栏盖住（踩过，别再移回 bottom） */
+.lockmask .hint{position:absolute;left:50%;top:60px;transform:translateX(-50%);white-space:nowrap;
+  background:rgba(36,38,44,.97);border:1px solid rgba(168,118,255,.55);border-radius:999px;
+  padding:9px 22px;font-size:13px;color:var(--dim);box-shadow:0 8px 26px rgba(0,0,0,.5)}
+.lockmask .hint b{color:var(--accent);font-weight:600}
+/* ★ 解锁按钮放 header 最左侧（不再靠 .hbtn 的 margin-left:auto 推到右边）：
+   双屏满铺时页面宽 3840，靠右就会跑到第二块屏最右缘 → "找不到解锁按钮"（2026-11-03 踩过）。 */
+/* ⚠️ z-index 只能加在锁按钮/状态文字上：加到 .hbtn 就等于把「全部停止」这些也抬到遮罩之上，
+   锁定时照样能点（踩过）。 */
+header .hbtn{align-items:center}
+#lockbtn{min-width:104px;position:relative;z-index:60;font-size:13px;padding:6px 14px}
+#lockbtn.locked{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:600;
+  animation:lockpulse 1.8s infinite}
+@keyframes lockpulse{0%{box-shadow:0 0 0 0 rgba(168,118,255,.55)}70%{box-shadow:0 0 0 10px rgba(168,118,255,0)}100%{box-shadow:0 0 0 0 rgba(168,118,255,0)}}
+#lockstate{font-size:12px;color:var(--dim2);white-space:nowrap;position:relative;z-index:60}
+#lockstate:empty{display:none}
+#lockstate.on{color:var(--accent)}
+html.wm .toast{bottom:56px}
+html.wm body{font-size:14px}
+html.wm main{padding:22px 28px}
+html.wm .grid{grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:18px}
+html.wm .logwrap{height:calc(100vh - 200px)}
+html.wm .webwrap{height:calc(100vh - 178px)}
+</style>
+</head>
+<body>
+<header>
+  <span id="lockstate"></span>
+  <button id="lockbtn" style="display:none" onclick="lockClick()">解锁</button>
+  <h1>服务管家</h1><span class="sub" id="now"></span>
+  <div class="hbtn">
+    <select id="wpmon" onchange="setMonitor(this.value)" title="桌面面板铺在哪块屏（不跨屏）"></select>
+    <button class="op-log" id="wpbtn" onclick="toggleWallpaper()" title="把本面板铺成桌面背景 / 从桌面收回">铺到桌面</button>
+    <button class="op-log" onclick="location.reload(true)" title="重新加载面板（F5 无效时点这里）">刷新</button>
+    <button class="op-start" onclick="allSvcs('start')">全部启动</button>
+    <button class="op-stop" onclick="allSvcs('stop')">全部停止</button>
+  </div>
+</header>
+<nav>
+  <div class="tab active" data-tab="svc" onclick="switchTab(this)">服务</div>
+  <div class="tab" data-tab="log" onclick="switchTab(this)">日志</div>
+  <div class="tab" data-tab="web" onclick="switchTab(this)">网页</div>
+</nav>
+
+<main>
+  <!-- 服务 -->
+  <section class="tabpane active" id="pane-svc">
+    <div class="svcbar">
+      <button class="primary" id="addsvcbtn" onclick="openSvcForm('')">＋ 添加本地服务</button>
+      <span class="sbtip">本机任意常驻服务（llama.cpp / Ollama / 自建 API…）都能收进来：填端口即可看状态、启停、看日志、内嵌网页</span>
+    </div>
+    <div class="grid" id="cards"></div>
+  </section>
+
+  <!-- 日志 -->
+  <section class="tabpane" id="pane-log">
+    <div class="logwrap">
+      <div class="logbar">
+        <select id="logsvc"></select>
+        <label class="chk"><input type="checkbox" id="logfollow" checked> 自动滚动</label>
+        <button onclick="clearLogSeek()">回到末尾</button>
+        <span class="hint">按服务输出文件实时读取（含进程 stdout/stderr）</span>
+      </div>
+      <div id="logview"></div>
+    </div>
+  </section>
+
+  <!-- 网页 -->
+  <section class="tabpane" id="pane-web">
+    <div class="webtabs" id="webtabs"></div>
+    <div id="webframes"></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<!-- 添加/编辑自定义服务 -->
+<div class="modal" id="svcmodal">
+  <div class="mbox">
+    <div class="mhd"><b id="mtitle">添加本地服务</b><button class="op-log mclose" onclick="closeSvcForm()">✕</button></div>
+    <div class="mbd">
+      <div class="row2">
+        <label><span>服务名称 *</span><input type="text" id="f_name" placeholder="Qwen2.5-14B 本地推理"></label>
+        <label><span>标识（留空自动生成，保存后不可改）</span><input type="text" id="f_newid" placeholder="qwen"></label>
+      </div>
+      <label><span>简介</span><input type="text" id="f_desc" placeholder="llama.cpp · OpenAI 兼容 · 端口 8000"></label>
+      <label><span>工作目录（可空）</span><input type="text" id="f_cwd" placeholder="C:\path\to\your\app"></label>
+      <label><span>启动命令 *（exe / bat / 带参命令行，路径含空格用英文双引号包住）</span><input type="text" id="f_cmd" placeholder="C:\path\to\your\app\start.bat"></label>
+      <div class="row2">
+        <label><span>端口（0 = 无端口）</span><input type="text" id="f_port" placeholder="8000"></label>
+        <label><span>网页地址（留空按端口自动填）</span><input type="text" id="f_web" placeholder="http://127.0.0.1:8000/"></label>
+      </div>
+      <label><span>日志文件（可空，默认 logs\&lt;标识&gt;.log）</span><input type="text" id="f_log" placeholder="C:\path\to\your\app\logs\server.log"></label>
+      <div class="row2">
+        <label><span>进程名匹配（外部启动时停止/判活用）</span><input type="text" id="f_names" placeholder="llama-server"></label>
+        <label><span>命令行关键字（无端口服务靠它判活）</span><input type="text" id="f_proc" placeholder="server.exe --port"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="f_monitor"> 仅监控（不接管启停，只显示状态 / 日志 / 网页）</label>
+      <div class="mhint">状态判定优先看端口是否在听；管家自己拉起的进程也能认出来。「仅监控」适合由计划任务/别处守护的服务，避免两边抢进程。</div>
+    </div>
+    <div class="mft">
+      <button class="op-stop" id="mdel" style="display:none" onclick="delSvc(document.getElementById('f_id').value)">删除</button>
+      <span class="grow"></span>
+      <button onclick="closeSvcForm()">取消</button>
+      <button class="primary" onclick="saveSvc()">保存</button>
+    </div>
+  </div>
+  <input type="hidden" id="f_id">
+</div>
+
+<div class="lockmask" id="lockmask" onclick="lockHint()"><div class="hint" id="lockhint"></div></div>
+
+<script>
+const STATE = {};           // id -> status object
+let curTab='svc', curLog='monitor', logSeek={}, webBuilt=false, webStatus={}, EXT=[];
+
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200);}
+
+/* ---------- 壁纸模式 + 锁定 ---------- */
+/* 壁纸窗口加载 /?wm=1：桌面层那个窗口默认锁定，点【左上角】「解锁」才能操作，10 秒无操作自动锁定。
+   锁定时用全屏遮罩拦住一切点击（含 iframe），只留左上角的锁按钮浮在遮罩之上。 */
+const WM = new URLSearchParams(location.search).get('wm')==='1';
+const IDLE_MS = 10000;
+let WPON=false, LOCKED=WM, idleTimer=null;
+if(WM) document.documentElement.classList.add('wm');
+
+function renderLock(){
+  const mask=document.getElementById('lockmask'), btn=document.getElementById('lockbtn');
+  const hint=document.getElementById('lockhint'), st=document.getElementById('lockstate');
+  if(!WM){mask.classList.remove('on');btn.style.display='none';st.textContent='';return;}
+  btn.style.display='';
+  mask.classList.toggle('on',LOCKED);
+  btn.textContent = LOCKED?'解锁':'立即锁定';
+  btn.className = LOCKED?'locked':'op-log';
+  st.textContent = LOCKED?'桌面壁纸 · 已锁定':'桌面壁纸 · 已解锁';
+  st.className = LOCKED?'on':'';
+  hint.innerHTML = LOCKED
+    ? '<b>已锁定</b> · 点<b>左上角</b>「解锁」才能操作'
+    : '<b>已解锁</b> · 10 秒无操作（鼠标键盘不动）自动锁定';
+}
+function lockNow(){ if(!WM||LOCKED)return; LOCKED=true; clearTimeout(idleTimer); renderLock(); toast('已锁定'); }
+function unlockNow(){ if(!WM)return; LOCKED=false; renderLock(); armIdle(); toast('已解锁 · 10 秒无操作自动锁定'); }
+function armIdle(){ if(!WM||LOCKED)return; clearTimeout(idleTimer); idleTimer=setTimeout(lockNow,IDLE_MS); }
+function lockClick(){ LOCKED?unlockNow():lockNow(); }
+function lockHint(){ if(WM&&LOCKED) toast('已锁定，点左上角「解锁」'); }
+/* 逻辑级兜底：锁定时任何"改状态"的操作都不执行（视觉上遮罩已经挡住，这里再拦一道） */
+function lockedGuard(){ if(WM&&LOCKED){ toast('已锁定，请先点左上角「解锁」'); return true; } return false; }
+['mousemove','mousedown','wheel','keydown','touchstart'].forEach(ev=>
+  window.addEventListener(ev,()=>{ if(WM&&!LOCKED) armIdle(); },{capture:true,passive:true}));
+document.addEventListener('visibilitychange',()=>{ if(WM&&document.visibilityState!=='visible') lockNow(); });
+
+/* 宿主（Python）轮询到"光标正压在面板上且有动作"时调这里，给 10 秒计时续命。
+   为什么需要宿主帮忙：面板「网页」标签页是**跨域 iframe**（端口与面板不同），里面的鼠标事件
+   不冒泡到本页，只靠下面的 mousemove 会在你操作网页时误锁（2026-11-03 踩过）。
+   注意判定范围仅限面板本身：在别的窗口里操作【不会】续命，面板会照常锁上（避免误点）。 */
+function __svcAct(){ if(!WM||LOCKED) return; armIdle(); }
+
+async function toggleWallpaper(){
+  if(lockedGuard())return;
+  const want=!WPON;
+  toast(want?'正在铺到桌面…':'正在收回桌面…');
+  try{
+    const r=await fetch('/api/wallpaper',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({enabled:want})});
+    const d=await r.json(); toast(d.msg||'');
+    WPON=want; paintWpBtn();
+  }catch(e){ toast('请求失败: '+e); }
+  setTimeout(refresh,600);
+}
+function paintWpBtn(){
+  const b=document.getElementById('wpbtn');
+  b.textContent = WPON?'收回桌面':'铺到桌面';
+  b.className = WPON?'op-restart':'op-log';
+}
+/* 屏幕下拉框：只有一块屏时隐藏；点选即换屏（壁纸模式开着会立刻重贴过去） */
+let MONS_SIG='';
+function paintMonitors(d){
+  const sel=document.getElementById('wpmon'); if(!sel) return;
+  const mons=d.monitors||[];
+  if(mons.length<2){ sel.style.display='none'; return; }
+  sel.style.display='';
+  const sig=mons.map(m=>m.i+':'+m.label).join(',');
+  if(sig!==MONS_SIG){
+    MONS_SIG=sig;
+    sel.innerHTML=mons.map(m=>'<option value="'+m.i+'">屏'+(m.i+1)+' · '+m.label+'</option>').join('');
+  }
+  if(document.activeElement!==sel) sel.value=String(d.monitor);
+}
+async function setMonitor(v){
+  if(lockedGuard())return;
+  const i=parseInt(v,10);
+  toast('正在铺到第 '+(i+1)+' 块屏…');
+  try{
+    const r=await fetch('/api/wallpaper',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({monitor:i})});
+    const d=await r.json(); toast(d.msg||'');
+  }catch(e){ toast('请求失败: '+e); }
+  setTimeout(refresh,700);
+}
+
+function switchTab(el){
+  document.querySelectorAll('nav .tab').forEach(t=>t.classList.toggle('active',t===el));
+  document.querySelectorAll('.tabpane').forEach(p=>p.classList.remove('active'));
+  document.getElementById('pane-'+el.dataset.tab).classList.add('active');
+  curTab=el.dataset.tab;
+  try{localStorage.setItem('svc_tab',curTab)}catch(e){}
+  if(curTab==='web') buildWeb();
+  if(curTab==='log') pollLog(true);
+}
+
+/* ---------- 服务卡片 ---------- */
+let PAGE_VER=null, RESTORED=false;
+async function refresh(){
+  try{
+    const r=await fetch('/api/status');const d=await r.json();
+    document.getElementById('now').textContent='· '+d.now;
+    // 面板文件改过（改样式/布局）→ 自动重载，无需手动刷新
+    if(d.ver){ if(PAGE_VER===null) PAGE_VER=d.ver; else if(d.ver!==PAGE_VER){location.reload(true);return;} }
+    d.services.forEach(s=>STATE[s.id]=s);
+    // 后端已删掉的（自定义服务）前端也要扔掉，否则卡片和日志下拉会残留幽灵项
+    const live=new Set(d.services.map(s=>s.id));
+    Object.keys(STATE).forEach(k=>{if(!live.has(k))delete STATE[k];});
+    EXT = d.external||[];               // 只读外链页面（含生产环境），不参与启停
+    if(d.wallpaper){ WPON=!!d.wallpaper.enabled; paintWpBtn(); }
+    paintMonitors(d);
+    renderCards();
+    syncLogOptions();
+    syncWebFrames();
+    syncWebTabs();
+    if(!RESTORED){ RESTORED=true; restoreTab(); }
+  }catch(e){/* 服务端瞬时不可用 */}
+}
+/* 记住停在哪一页：重载/重启后仍停在同一页（"留在哪哪就是桌面背景"） */
+function restoreTab(){
+  try{
+    const t=localStorage.getItem('svc_tab');
+    if(t==='log'||t==='web'){ const el=document.querySelector('[data-tab="'+t+'"]'); if(el) el.click(); }
+  }catch(e){}
+}
+const BADGE={running:'运行中',running_ext:'运行中·外部启动',stopped:'已停止'};
+let CARDS_SIG='';
+function renderCards(){
+  const box=document.getElementById('cards');
+  // 服务集合变了（新增/删除自定义服务）→ 整块重建，否则新卡片出不来
+  const sig=Object.keys(STATE).join(',');
+  if(sig!==CARDS_SIG){CARDS_SIG=sig;buildCards();}
+  if(!box.children.length) return;
+  Object.values(STATE).forEach(s=>{
+    const el=box.querySelector('[data-svc="'+s.id+'"]');
+    if(!el) return;
+    const b=el.querySelector('.badge');b.textContent=BADGE[s.status]||s.status;b.className='badge '+s.status;
+    el.querySelector('.dot').className='dot '+(s.status==='stopped'?'off':'on');
+    el.querySelector('.pid').textContent=s.pid?('PID '+s.pid):'—';
+    el.querySelector('.up').textContent=s.uptime!=null?fmtUp(s.uptime):(s.status==='stopped'?'—':'外部启动');
+    const ck=el.querySelector('.chk input'); if(ck) ck.checked=!!s.autostart;
+    if(s.has_watchdog){
+      el.querySelectorAll('[data-wd] button').forEach(b=>b.classList.toggle('on',(b.dataset.wdv==='1')===!!s.watchdog));
+    }
+    // 「仅监控」的服务一律不接管启停（后端也会拒，这里只管按钮态）
+    const only=s.managed===false;
+    ['start','stop','restart'].forEach(k=>{
+      const btn=el.querySelector('[data-op="'+k+'"]');
+      if(!btn) return;
+      btn.disabled=only||(k==='start'&&s.status==='running')||(k==='stop'&&s.status==='stopped');
+      btn.title=only?'「仅监控」模式：管家不接管启停，只显示状态/日志/网页':'';
+    });
+  });
+}
+function fmtUp(sec){
+  const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s2=sec%60;
+  return (h?h+'时':'')+m+'分'+s2+'秒';
+}
+/* 用户填的名称/简介会进 innerHTML，必须转义（防止填个 <b> 把版式搞乱） */
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function buildCards(){
+  const box=document.getElementById('cards');box.innerHTML='';
+  Object.values(STATE).forEach(s=>{
+    const c=document.createElement('div');c.className='card';c.dataset.svc=s.id;
+    const only=s.managed===false;
+    const openLink = s.web
+      ? `· <a href="#" style="color:var(--accent)" onclick="openWebTab('${s.id}');return false">打开网页 →</a>`
+      : '';
+    c.innerHTML=`
+      <div class="top"><span class="dot ${s.status==='stopped'?'off':'on'}"></span>
+        <span class="name">${esc(s.name)}</span><span class="badge ${s.status}"></span>
+        ${s.custom?'<span class="tagc">自定义</span>':''}${only?'<span class="tagc mon">仅监控</span>':''}
+        <label class="chk" style="margin-left:auto" title="开机后由服务管家自动拉起"><input type="checkbox" onchange="setAutostart('${s.id}',this.checked)"> 开机自启</label>
+      </div>
+      <div class="desc">${esc(s.desc)||'—'}</div>
+      <div class="meta">端口 <b>${s.port||'—'}</b> · 进程 <b class="pid">—</b> · 已运行 <b class="up">—</b> ${openLink}</div>
+      ${s.has_watchdog?`<div class="wdrow" title="带 watchdog：崩了自动重启（经 watchdog_services.ps1）；不带：直接起引擎进程">
+        <span class="wdlbl">启动方式</span>
+        <div class="seg" data-wd>
+          <button type="button" data-wdv="0" onclick="setWatchdog('${s.id}',false)">不带 watchdog</button>
+          <button type="button" data-wdv="1" onclick="setWatchdog('${s.id}',true)">带 watchdog</button>
+        </div></div>`:''}
+      <div class="ops">
+        <button class="op-start" data-op="start" onclick="op('${s.id}','start')">启动</button>
+        <button class="op-stop" data-op="stop" onclick="op('${s.id}','stop')">停止</button>
+        <button class="op-restart" data-op="restart" onclick="op('${s.id}','restart')">重启</button>
+        <button class="op-log" onclick="showLog('${s.id}');return false">日志</button>
+        <span class="grow"></span>
+        ${s.custom?`<button class="op-log" onclick="openSvcForm('${s.id}')">编辑</button>
+        <button class="op-stop" onclick="delSvc('${s.id}')">删除</button>`:''}
+      </div>`;
+    box.appendChild(c);
+  });
+}
+async function op(id,action){
+  if(lockedGuard())return;
+  if(STATE[id]&&STATE[id].managed===false){toast('「仅监控」模式：管家不接管启停，请用原方式启停');return;}
+  try{
+    const r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+    const d=await r.json();toast(d.msg||JSON.stringify(d));
+  }catch(e){toast('请求失败: '+e)}
+  refresh();
+}
+async function allSvcs(action){
+  if(lockedGuard())return;
+  if(action==='stop'&&!confirm('停止全部服务？'))return;
+  await fetch('/api/all',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+  toast(action==='start'?'已全部启动':'已全部停止');refresh();
+}
+async function setAutostart(id,val){
+  if(lockedGuard()){refresh();return;}
+  await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,autostart:val})});
+  toast(id+' 开机自启: '+(val?'开':'关'));
+}
+async function setWatchdog(id,val){
+  if(lockedGuard()){refresh();return;}
+  await fetch('/api/watchdog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,watchdog:val})});
+  toast(id+' 启动方式: '+(val?'带 watchdog（崩溃自动重启）':'不带 watchdog（直接起进程）'));
+  refresh();
+}
+
+/* ---------- 自定义服务：添加 / 编辑 / 删除 ---------- */
+function openSvcForm(id){
+  if(lockedGuard())return;
+  const s=id?STATE[id]:null;
+  const F=k=>document.getElementById('f_'+k);
+  document.getElementById('mtitle').textContent=s?('编辑服务 · '+s.name):'添加本地服务';
+  F('id').value=s?s.id:'';
+  F('name').value=s?(s.name||''):'';
+  F('newid').value='';
+  F('newid').disabled=!!s;
+  F('newid').placeholder=s?'（标识保存后不可改，只能删除重建）':'留空自动生成，如 qwen';
+  F('desc').value=s?(s.desc||''):'';
+  F('cwd').value=s?(s.cwd||''):'';
+  F('cmd').value=s?(s.cmd_text||''):'';
+  F('port').value=(s&&s.port)?s.port:'';
+  F('web').value=s?(s.web||''):'';
+  F('log').value=s?(s.log_file||''):'';
+  F('names').value=s?(s.allowed_names||''):'';
+  F('proc').value=s?(s.proc_match||''):'';
+  F('monitor').checked=s?(s.managed===false):false;
+  document.getElementById('mdel').style.display=s?'':'none';
+  document.getElementById('svcmodal').classList.add('on');
+  setTimeout(()=>{try{F('name').focus()}catch(e){}},50);
+}
+function closeSvcForm(){document.getElementById('svcmodal').classList.remove('on');}
+
+async function saveSvc(){
+  const g=k=>document.getElementById('f_'+k).value.trim();
+  if(!g('name')){toast('服务名称不能为空');return;}
+  const p={id:g('id'),new_id:g('newid'),name:g('name'),desc:g('desc'),cwd:g('cwd'),
+    cmd_text:g('cmd'),port:g('port')||0,web:g('web'),log_file:g('log'),
+    allowed_names:g('names'),proc_match:g('proc'),
+    managed:!document.getElementById('f_monitor').checked};
+  try{
+    const r=await fetch('/api/service/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
+    const d=await r.json();
+    toast(d.msg||(d.ok?'已保存':'保存失败'));
+    if(d.ok){closeSvcForm();refresh();}
+  }catch(e){toast('请求失败: '+e);}
+}
+async function delSvc(id){
+  if(!id)return;
+  if(lockedGuard())return;
+  const s=STATE[id];
+  if(!confirm('删除服务「'+(s?s.name:id)+'」？\n只删管家里的这条定义，不会动进程。'))return;
+  try{
+    const r=await fetch('/api/service/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+    const d=await r.json();toast(d.msg||'');
+    if(d.ok){closeSvcForm();refresh();}
+  }catch(e){toast('请求失败: '+e);}
+}
+document.getElementById('svcmodal').addEventListener('click',e=>{
+  if(e.target.id==='svcmodal')closeSvcForm();
+});
+
+/* ---------- 日志 ---------- */
+const logsel=document.getElementById('logsvc');
+/* 下拉项改成按 /api/status 动态生成 —— 以前写死 5 个 id，新增的自定义服务进不来 */
+let LOG_SIG='';
+function syncLogOptions(){
+  const sig=Object.keys(STATE).join(',');
+  if(sig===LOG_SIG)return;
+  LOG_SIG=sig;
+  const keep=logsel.value||curLog;
+  logsel.innerHTML='';
+  Object.values(STATE).forEach(s=>{
+    const o=document.createElement('option');o.value=s.id;o.textContent=s.name;logsel.appendChild(o);
+  });
+  const ids=Object.keys(STATE);
+  if(STATE[keep]){logsel.value=keep;}
+  else if(ids.length){curLog=ids[0];logsel.value=curLog;}
+}
+logsel.onchange=()=>{curLog=logsel.value;logSeek[curLog]=0;document.getElementById('logview').textContent='';pollLog(true);};
+function showLog(id){curLog=id;logsel.value=id;document.querySelector('[data-tab="log"]').click();}
+function clearLogSeek(){logSeek[curLog]=0;document.getElementById('logview').textContent='';pollLog(true);}
+let logBusy=false;
+async function pollLog(force){
+  if(curTab!=='log'&&!force)return;
+  if(logBusy)return;logBusy=true;
+  try{
+    const base=logSeek[curLog]||0;
+    const r=await fetch('/api/log?id='+curLog+'&seek='+base);
+    const d=await r.json();
+    if(d.text){
+      logSeek[curLog]=(d.next!=null)?d.next:(base+d.text.length);
+      const v=document.getElementById('logview');
+      v.textContent+=d.text;
+      if(document.getElementById('logfollow').checked)v.scrollTop=v.scrollHeight;
+      if(v.textContent.length>800000)v.textContent=v.textContent.slice(-400000);
+    }
+  }catch(e){}
+  logBusy=false;
+}
+
+/* ---------- 网页 ---------- */
+/* 本地服务页 + 只读外链页（EXT，含生产环境）排成同一排子标签。
+   生产页（prod）用红色标签 + 「生产」徽标 + 常驻红横幅，明确区别于本地服务。
+   外链若给了 web_url（=本机反代地址），iframe 用 web_url —— 这样与面板【同站】，
+   SameSite=lax 的登录 Cookie 才能收发（直接用原域名属于跨站，登录会一直弹回 /login）。 */
+/* 服务集合/网页地址变了（新增自定义服务、改了端口）要重建子标签与 iframe。
+   否则 buildWeb 只跑一次，新服务的网页永远不出现。 */
+let WEB_SIG='';
+function webSig(){
+  return Object.values(STATE).filter(s=>s.web).map(s=>s.id+'>'+s.web).join('|')
+    +'#'+(EXT||[]).map(e=>e.id+'>'+(e.web_url||e.url)).join('|');
+}
+function syncWebTabs(){
+  const sig=webSig();
+  if(!webBuilt){WEB_SIG=sig;return;}
+  if(sig===WEB_SIG)return;
+  WEB_SIG=sig;webBuilt=false;webStatus={};
+  document.getElementById('webtabs').innerHTML='';
+  document.getElementById('webframes').innerHTML='';
+  buildWeb();
+}
+function buildWeb(){
+  if(webBuilt)return;webBuilt=true;
+  WEB_SIG=webSig();
+  const tabs=document.getElementById('webtabs'),frames=document.getElementById('webframes');
+  const pages=[];
+  Object.values(STATE).filter(s=>s.web).forEach(s=>
+    pages.push({id:s.id,name:s.name,url:s.web,prod:false,badge:'',note:'',embed:true}));
+  (EXT||[]).forEach(e=>
+    pages.push({id:e.id,name:e.name,url:e.web_url||e.url,orig:e.url,
+                prod:!!e.prod,badge:e.badge||'',note:e.note||'',embed:e.embed!==false,
+                login:e.login_path||'',logout:e.logout_path||''}));
+  pages.forEach((s,i)=>{
+    const t=document.createElement('div');
+    t.className='wt'+(i===0?' active':'')+(s.prod?' prod':'');t.dataset.id=s.id;
+    t.innerHTML=(s.prod?'⚠ ':'')+s.name+(s.badge?'<span class="pbadge">'+s.badge+'</span>':'');
+    if(s.prod) t.title='生产环境 · '+(s.orig||s.url)+'（请谨慎操作）';
+    t.onclick=()=>{document.querySelectorAll('.wt').forEach(x=>x.classList.toggle('active',x===t));
+      document.querySelectorAll('.webwrap').forEach(w=>w.classList.toggle('active',w.dataset.id===s.id));
+      fitWebFrames();};
+    tabs.appendChild(t);
+    const w=document.createElement('div');w.className='webwrap'+(i===0?' active':'')+(s.prod?' prod':'');w.dataset.id=s.id;
+    if(s.prod){                       // 常驻红色警示横幅（本页 DOM，不随 iframe 缩放）
+      const bar=document.createElement('div');bar.className='prodbar';
+      let btn='';
+      if(s.embed){                    // 未内嵌（落地卡）时不需要这些"框内操作"按钮
+        btn+='<button class="pexit" onclick="reloadExtFrame(\''+s.id+'\')" title="重新加载当前内嵌页面（带 _r 参数绕缓存）">⟳ 刷新</button>';
+        if(s.logout)
+          btn+='<button class="pexit" onclick="extNav(\''+s.id+'\',\''+s.logout+'\')" title="清除登录会话并回到登录页">⏻ 退出登录</button>';
+        if(s.login)
+          btn+='<button class="pexit" onclick="extNav(\''+s.id+'\',\''+s.login+'\')" title="不管卡在哪，回到登录页重新输账号密码">⇦ 登录页</button>';
+      }
+      btn+='<button class="pexit" onclick="openExt(\''+s.id+'\')" title="内嵌异常时用独立窗口打开（第一方上下文）">⧉ 独立窗口</button>';
+      bar.innerHTML='<span class="pdot"></span><b>生产环境</b> · '+(s.note||'请谨慎操作')+
+                    '<span class="purl">'+(s.orig||s.url)+'</span>'+btn;
+      w.appendChild(bar);
+    }
+    const bx=document.createElement('div');bx.className='webbox';
+    if(s.embed){
+      const f=document.createElement('iframe');f.className='webframe';f.dataset.id=s.id;f.src=s.url;
+      bx.appendChild(f);
+    }else{
+      bx.innerHTML='<div class="extland">'
+        +'<div class="exico">⚠</div>'
+        +'<div class="exttl">'+(s.prod?'生产环境 · ':'')+s.name+'</div>'
+        +'<div class="extds">该站无法在面板内嵌（跨域 Cookie / 登录限制）。<br>'
+        +'请在<b>独立窗口</b>打开：它是第一方上下文，登录态正常。</div>'
+        +'<button class="extopen" onclick="openExt(\''+s.id+'\')">⧉ 打开'+(s.prod?'生产站点':'')+'窗口</button>'
+        +'<div class="exturl">'+(s.orig||s.url)+'</div>'
+        +'</div>';
+    }
+    w.appendChild(bx);frames.appendChild(w);
+    if(STATE[s.id]) webStatus[s.id]=STATE[s.id].status;   // 记录建 frame 时的服务状态
+  });
+  fitWebFrames();
+}
+async function openExt(id){
+  if(lockedGuard())return;
+  toast('正在打开独立窗口…');
+  try{
+    const r=await fetch('/api/open_ext',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:id})});
+    const d=await r.json(); toast(d.msg||'');
+  }catch(e){ toast('打开失败: '+e); }
+}
+/* 内嵌外链页的"当前基址"：父窗口读不到 iframe 真实 location（跨端口 = 跨源），
+   只能用我们写进去的 src 属性。用它当 base 解析相对路径，才不会跑回 8766。 */
+function extBase(id){
+  const f=document.querySelector('.webframe[data-id="'+id+'"]');
+  if(!f) return null;
+  try{ return new URL(f.getAttribute('src')||'',location.href); }catch(e){ return null; }
+}
+/* 重新加载某个内嵌页（外链页没有"服务启停"事件可依赖，给个手动刷新入口） */
+function reloadExtFrame(id){
+  if(lockedGuard())return;
+  const u=extBase(id);
+  if(!u){ toast('该页未内嵌'); return; }
+  u.searchParams.set('_r',Date.now());            // 加参数强制绕开缓存
+  document.querySelector('.webframe[data-id="'+id+'"]').setAttribute('src',u.toString());
+  toast('已重新加载内嵌页');
+}
+/* 把内嵌外链页导航到一个相对路径（登录页 / 登出接口）。
+   注意必须落在【反代地址】上：换回原域名就又是跨站了，登录态会丢。 */
+function extNav(id,path){
+  if(!path) return;
+  if(lockedGuard())return;
+  const b=extBase(id);
+  if(!b){ toast('该页未内嵌'); return; }
+  const u=new URL(path,b.origin);                 // b.origin = http://127.0.0.1:<反代端口>
+  document.querySelector('.webframe[data-id="'+id+'"]').setAttribute('src',u.toString());
+}
+/* 整体缩小一点点展示：iframe 按 1/WEB_SCALE 放大（拿到更大的逻辑视口，内嵌页不易溢出），
+   再 scale(WEB_SCALE) 缩回来 → 视觉刚好铺满 .webbox，容器本身不出滚动条。 */
+const WEB_SCALE = 0.85;
+function fitWebFrames(){
+  document.querySelectorAll('.webwrap').forEach(w=>{
+    const bx=w.querySelector('.webbox')||w;
+    const f=bx.querySelector('iframe'); if(!f) return;
+    const cw=bx.clientWidth, ch=bx.clientHeight;
+    if(!cw||!ch) return;                       // 所在标签页还没显示，等切过去再算
+    f.style.width=(cw/WEB_SCALE)+'px';
+    f.style.height=(ch/WEB_SCALE)+'px';
+    f.style.transform='scale('+WEB_SCALE+')';
+  });
+}
+window.addEventListener('resize',()=>{ if(curTab==='web') fitWebFrames(); });
+/* 服务由「已停止」变为「运行中」→ 自动重载对应 iframe。
+   iframe.src 只在建 frame 时赋值一次，服务掉过线就会永久停在空白错误页。 */
+function reloadWebFrame(id){
+  const f=document.querySelector('.webframe[data-id="'+id+'"]');
+  const s=STATE[id];
+  if(!f||!s||!s.web)return;
+  f.src=s.web+(s.web.indexOf('?')<0?'?':'&')+'_r='+Date.now();   // 加参数强制重载，绕开缓存
+  toast(s.name+' 已启动，网页已自动重载');
+}
+function syncWebFrames(){
+  if(!webBuilt)return;
+  Object.keys(webStatus).forEach(id=>{
+    const s=STATE[id];
+    if(!s)return;
+    if(webStatus[id]==='stopped'&&s.status!=='stopped')reloadWebFrame(id);
+    webStatus[id]=s.status;
+  });
+}
+function openWebTab(id){
+  buildWeb();
+  document.querySelectorAll('.wt').forEach(t=>t.classList.toggle('active',t.dataset.id===id));
+  document.querySelectorAll('.webwrap').forEach(w=>w.classList.toggle('active',w.dataset.id===id));
+  document.querySelector('[data-tab="web"]').click();
+  fitWebFrames();
+}
+
+renderLock();
+paintWpBtn();
+refresh();setInterval(refresh,2000);setInterval(pollLog,1200);
+</script>
+</body>
+</html>

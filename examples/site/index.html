@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Demo Site · svc_tray</title>
+<style>
+  :root{--bg:#0D0E10;--fg:#F2F3F5;--dim:#9CA1AB;--acc:#A876FF}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:
+      radial-gradient(680px 420px at 50% 0%,rgba(168,118,255,.16),transparent 70%),var(--bg);
+    color:var(--fg);font:14px/1.7 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px}
+  .wrap{max-width:640px;text-align:center}
+  h1{font-size:26px;letter-spacing:.5px;margin-bottom:10px}
+  h1 span{color:var(--acc)}
+  .tag{display:inline-block;margin-bottom:18px;padding:3px 12px;border-radius:999px;font-size:12px;
+    color:var(--acc);border:1px solid rgba(168,118,255,.45);background:rgba(168,118,255,.10)}
+  p{color:var(--dim);margin-bottom:14px}
+  code{font-family:"Cascadia Code",Consolas,monospace;font-size:12.5px;color:var(--acc);
+    background:rgba(168,118,255,.10);padding:1px 6px;border-radius:5px}
+  ul{list-style:none;color:var(--dim);font-size:13px;text-align:left;display:inline-block;margin-top:6px}
+  li{margin:4px 0}
+  li::before{content:"·";color:var(--acc);margin-right:8px;font-weight:700}
+  .foot{margin-top:26px;font-size:12px;color:#6B7078}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">svc_tray · 被托管的示例站点</div>
+  <h1>这个页面是 <span>python -m http.server</span> 起的</h1>
+  <p>面板「服务」页里那张 <b>Demo 静态站</b> 卡片，启动的就是它。</p>
+  <ul>
+    <li>停止卡片 → 这个页面立刻打不开（端口没了）</li>
+    <li>启动卡片 → iframe 自动重载，页面回来</li>
+    <li>「日志」标签页里是它的访问日志</li>
+  </ul>
+  <p class="foot">把这个目录换成你自己的前端产物，就变成了你的私人看板。</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# 运行时产物（每台机器都不一样，不进仓库）
+config.json
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

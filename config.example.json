@@ -1,0 +1,11 @@
+{
+  "autostart": {
+    "demo_site": false
+  },
+  "watchdog": {},
+  "wallpaper": {
+    "enabled": false,
+    "monitor": "primary"
+  },
+  "services": []
+}
